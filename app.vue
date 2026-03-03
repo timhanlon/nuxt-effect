@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Effect } from 'effect'
+import type { Todo } from '@/shared/schemas'
 
 const { listTodos, createTodo } = useTodoClient()
 const addTodoInput = ref('')
@@ -22,7 +23,7 @@ const handleAddTodo = () => {
         isLoading.value = false
         error.value = `Failed to create todo: ${err}`
       },
-      onSuccess: (result) => {
+      onSuccess: (result: Todo) => {
         isLoading.value = false
         success.value = `Todo "${result.text}" created successfully!`
         addTodoInput.value = ''
@@ -38,7 +39,7 @@ const handleAddTodo = () => {
   <UApp>
     <UContainer class="flex items-center justify-center min-h-screen">
       <UCard class="max-w-md mx-auto">
-        <TodoItem v-for="todo in data" :key="todo.id" :todo="todo" />
+        <TodoItem v-for="todo in (data ?? [])" :key="todo.id" :todo="todo" />
         <template #footer>
           <div class="flex gap-2">
             <UInput 
