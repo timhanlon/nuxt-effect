@@ -1,72 +1,72 @@
-import { DateTime, Effect, Layer, Ref, ServiceMap } from "effect"
-import type { Todo, CreateTodo, UpdateTodo } from "@/shared/schemas"
+import { Effect, Layer, Schema, ServiceMap } from "effect"
+import { SqlClient, SqlSchema } from "effect/unstable/sql"
+import type { CreateTodo, UpdateTodo } from "@/shared/schemas"
 
-// In-memory storage for our POC
-let nextId = 1
-const generateId = () => `todo-${nextId++}`
+// Schema for decoding SQLite rows into domain Todos.
+// SQLite stores completed as 0/1 — BooleanFromBit handles the conversion.
+// Column names are auto-camelCased by transformResultNames on the SqliteClient.
+const TodoRow = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  completed: Schema.BooleanFromBit,
+  createdAt: Schema.String,
+})
 
-// Simple in-memory todo store using Effect Ref
 export class TodoService extends ServiceMap.Service<TodoService>()("TodoService", {
   make: Effect.gen(function* () {
-    const todosRef = yield* Ref.make<Todo[]>([])
+    const sql = yield* SqlClient.SqlClient
+
+    const list = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: TodoRow,
+      execute: () => sql`SELECT * FROM todos ORDER BY created_at ASC`,
+    })
+
+    const findById = SqlSchema.findOne({
+      Request: Schema.Struct({ id: Schema.String }),
+      Result: TodoRow,
+      execute: ({ id }) => sql`SELECT * FROM todos WHERE id = ${id}`,
+    })
 
     return {
-      list: Effect.gen(function* () {
-        const todos = yield* Ref.get(todosRef)
-        return todos
-      }),
+      list: list(undefined as void).pipe(Effect.orDie),
 
       create: (input: CreateTodo) =>
-        Effect.gen(function* () {
-          const newTodo: Todo = {
-            id: generateId(),
-            text: input.text,
-            completed: false,
-            createdAt: DateTime.nowUnsafe(),
-          }
-
-          yield* Ref.update(todosRef, (todos) => [...todos, newTodo])
-          return newTodo
-        }),
+        SqlSchema.findOne({
+          Request: Schema.Struct({ id: Schema.String, text: Schema.String }),
+          Result: TodoRow,
+          execute: (req) =>
+            sql`INSERT INTO todos ${sql.insert({ ...req, completed: 0 })} RETURNING *`,
+        })({ id: crypto.randomUUID(), text: input.text }).pipe(
+          Effect.orDie,
+        ),
 
       update: (input: UpdateTodo) =>
         Effect.gen(function* () {
-          const updatedTodo = yield* Ref.updateAndGet(todosRef, (todos) => {
-            const index = todos.findIndex((todo) => todo.id === input.id)
-            if (index === -1) {
-              return todos
-            }
+          const sets: Record<string, unknown> = {}
+          if (input.text !== undefined) sets.text = input.text
+          if (input.completed !== undefined) sets.completed = input.completed ? 1 : 0
 
-            const updated = {
-              ...todos[index],
-              ...(input.text !== undefined && { text: input.text }),
-              ...(input.completed !== undefined && { completed: input.completed }),
-            }
-
-            return [...todos.slice(0, index), updated, ...todos.slice(index + 1)]
-          })
-
-          const todo = updatedTodo.find((t) => t.id === input.id)
-          if (!todo) {
-            return yield* Effect.fail("Todo not found")
+          if (Object.keys(sets).length > 0) {
+            yield* sql`UPDATE todos SET ${sql.update(sets)} WHERE id = ${input.id}`
           }
 
-          return todo
-        }),
+          return yield* findById({ id: input.id })
+        }).pipe(
+          Effect.catchTag("NoSuchElementError", () => Effect.fail("Todo not found")),
+          Effect.catchTag("SqlError", (e) => Effect.die(e)),
+          Effect.catchTag("SchemaError", (e) => Effect.die(e)),
+        ),
 
       delete: (id: string) =>
         Effect.gen(function* () {
-          const todos = yield* Ref.get(todosRef)
-          const exists = todos.some((todo) => todo.id === id)
-
-          if (!exists) {
-            return yield* Effect.fail("Todo not found")
-          }
-
-          yield* Ref.update(todosRef, (todos) =>
-            todos.filter((todo) => todo.id !== id)
-          )
-        }),
+          yield* findById({ id })
+          yield* sql`DELETE FROM todos WHERE id = ${id}`
+        }).pipe(
+          Effect.catchTag("NoSuchElementError", () => Effect.fail("Todo not found")),
+          Effect.catchTag("SqlError", (e) => Effect.die(e)),
+          Effect.catchTag("SchemaError", (e) => Effect.die(e)),
+        ),
     }
   })
 }) {

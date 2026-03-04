@@ -1,27 +1,13 @@
-import { Effect, Layer } from "effect"
+import { Effect, Layer, String as Str } from "effect"
 import { HttpRouter } from "effect/unstable/http"
 import { RpcServer, RpcSerialization } from "effect/unstable/rpc"
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { TodoRpc } from "@/shared/rpc"
 import { TodoService } from "@/server/services/todo"
 
-// Lazy initialization of TodoService instance
-// Otherwise our in-memory Ref will be reset between requests
-let todoServiceInstance: typeof TodoService.Service | null = null
+import * as migration001 from "@/server/migrations/001_create_todos"
 
-const getTodoServiceInstance = async () => {
-  if (!todoServiceInstance) {
-    todoServiceInstance = await Effect.runPromise(
-      Effect.gen(function* () {
-        return yield* TodoService
-      }).pipe(
-        Effect.provide(TodoService.layer)
-      )
-    )
-  }
-  return todoServiceInstance
-}
-
-// Define the RPC handler layer
+// RPC handlers — yield* TodoService directly, no lazy singleton needed
 const TodoRpcLayer = TodoRpc.toLayer({
   test: () => Effect.gen(function* () {
     yield* Effect.log("Test RPC called on server")
@@ -30,30 +16,43 @@ const TodoRpcLayer = TodoRpc.toLayer({
 
   listTodos: () =>
     Effect.gen(function* () {
-      const todoService = yield* Effect.promise(() => getTodoServiceInstance())
-      return yield* todoService.list
+      const svc = yield* TodoService
+      return yield* svc.list
     }),
 
   createTodo: (input) =>
     Effect.gen(function* () {
-      const todoService = yield* Effect.promise(() => getTodoServiceInstance())
-      return yield* todoService.create(input)
+      const svc = yield* TodoService
+      return yield* svc.create(input)
     }),
 
   updateTodo: (input) =>
     Effect.gen(function* () {
-      const todoService = yield* Effect.promise(() => getTodoServiceInstance())
-      return yield* todoService.update(input)
+      const svc = yield* TodoService
+      return yield* svc.update(input)
     }),
 
   deleteTodo: (input) =>
     Effect.gen(function* () {
-      const todoService = yield* Effect.promise(() => getTodoServiceInstance())
-      return yield* todoService.delete(input.id)
+      const svc = yield* TodoService
+      return yield* svc.delete(input.id)
     }),
 })
 
-// Following the v4 pattern: RpcServer.layer -> provide handlers -> provide protocol
+// Layer composition:
+// SqliteClient.layer → migrations → TodoService → RPC handlers
+// Swap SqliteClient.layer for D1Client.layer to deploy on Cloudflare
+const SqlLive = SqliteClient.layer({
+  filename: "todos.db",
+  transformResultNames: Str.snakeToCamel,
+})
+
+const MigrationLive = SqliteMigrator.layer({
+  loader: SqliteMigrator.fromRecord({
+    "001_create_todos": migration001.default,
+  }),
+})
+
 const RpcLive = RpcServer.layer(TodoRpc).pipe(
   Layer.provide(TodoRpcLayer),
 )
@@ -65,14 +64,15 @@ const HttpProtocol = RpcServer.layerProtocolHttp({ path: "/api/rpc" }).pipe(
 const AppLayer = RpcLive.pipe(
   Layer.provideMerge(HttpProtocol),
   Layer.provide(RpcSerialization.layerNdjson),
+  Layer.provide(TodoService.layer),
+  Layer.provide(MigrationLive),
+  Layer.provide(SqlLive),
 )
 
-// Create a persistent web handler (survives across requests)
 const { handler } = HttpRouter.toWebHandler(AppLayer, {
   disableLogger: true,
 })
 
-// Export the handler for all HTTP methods
 export default defineEventHandler(async (event) => {
   try {
     const request = toWebRequest(event)

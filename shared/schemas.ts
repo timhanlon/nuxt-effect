@@ -5,18 +5,18 @@ export const TodoSchema = Schema.Struct({
   id: Schema.String,
   text: Schema.String,
   completed: Schema.Boolean,
-  createdAt: Schema.DateTimeUtcFromString,
+  createdAt: Schema.String,
 })
 
 // Derived types
-export type Todo = Schema.Schema.Type<typeof TodoSchema>
+export type Todo = typeof TodoSchema.Type
 
 // Input schema for creating todos (derived from TodoSchema)
 export const CreateTodoSchema = Schema.Struct({
   text: TodoSchema.fields.text,
 })
 
-export type CreateTodo = Schema.Schema.Type<typeof CreateTodoSchema>
+export type CreateTodo = typeof CreateTodoSchema.Type
 
 // Input schema for updating todos
 export const UpdateTodoSchema = Schema.Struct({
@@ -25,4 +25,4 @@ export const UpdateTodoSchema = Schema.Struct({
   completed: Schema.optionalKey(Schema.Boolean),
 })
 
-export type UpdateTodo = Schema.Schema.Type<typeof UpdateTodoSchema>
+export type UpdateTodo = typeof UpdateTodoSchema.Type
