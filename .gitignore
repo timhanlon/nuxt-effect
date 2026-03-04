@@ -24,4 +24,8 @@ logs
 !.env.example
 
 .tmp
+
+# SQLite databases
 *.db
+*.db-shm
+*.db-wal
