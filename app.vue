@@ -24,13 +24,22 @@ const createTodo = useEffectMutation(
   },
 )
 
-const handleDeleteTodo = (id: string) => {
-  if (AsyncResult.isSuccess(todos.value)) {
-    todos.value = AsyncResult.success(
-      todos.value.value.filter((t) => t.id !== id),
-    )
-  }
-}
+const deleteTodo = useEffectMutation(
+  ["todos"],
+  (id: string) => client.deleteTodo({ id }),
+  {
+    onMutate: (id: string) => {
+      const previous = todos.value
+      if (AsyncResult.isSuccess(todos.value)) {
+        todos.value = AsyncResult.success(
+          todos.value.value.filter((t) => t.id !== id),
+        )
+      }
+      return previous
+    },
+    onError: (previous) => { todos.value = previous },
+  },
+)
 
 const handleAddTodo = () => {
   createTodo.execute(addTodoInput.value)
@@ -46,7 +55,7 @@ const handleAddTodo = () => {
           Loading...
         </div>
         <template v-else-if="AsyncResult.isSuccess(todos)">
-          <TodoItem v-for="todo in todos.value" :key="todo.id" :todo="todo" @delete="handleDeleteTodo" />
+          <TodoItem v-for="todo in todos.value" :key="todo.id" :todo="todo" @delete="(id) => deleteTodo.execute(id)" />
         </template>
         <div v-else-if="AsyncResult.isFailure(todos)" class="text-red-500 p-4">
           Failed to load todos
@@ -56,13 +65,11 @@ const handleAddTodo = () => {
             <UInput
               type="text"
               v-model="addTodoInput"
-              :disabled="AsyncResult.isWaiting(createTodo.result.value)"
               placeholder="Enter todo text"
             />
             <UButton
               @click="handleAddTodo"
-              :disabled="AsyncResult.isWaiting(createTodo.result.value) || !addTodoInput.trim()"
-              :loading="AsyncResult.isWaiting(createTodo.result.value)"
+              :disabled="!addTodoInput.trim()"
             >
               Add Todo
             </UButton>

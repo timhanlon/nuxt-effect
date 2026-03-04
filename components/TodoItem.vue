@@ -18,18 +18,8 @@ const updateTodo = useEffectMutation(
   (input: { id: string; completed: boolean }) => client.updateTodo(input),
 )
 
-const deleteTodo = useEffectMutation(
-  ["todos"],
-  (id: string) => client.deleteTodo({ id }),
-)
-
 const handleUpdateTodo = () => {
   updateTodo.execute({ id: props.todo.id, completed: completed.value })
-}
-
-const handleDeleteTodo = () => {
-  emit('delete', props.todo.id)
-  deleteTodo.execute(props.todo.id)
 }
 </script>
 
@@ -47,7 +37,7 @@ const handleDeleteTodo = () => {
       variant="ghost"
       color="neutral"
       size="xs"
-      @click="handleDeleteTodo"
+      @click="emit('delete', todo.id)"
     />
   </div>
 </template>
