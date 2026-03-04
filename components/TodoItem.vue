@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { Todo } from '@/shared/schemas'
-import { Effect } from 'effect'
-import { RpcClient } from 'effect/unstable/rpc'
-import { TodoRpc } from '@/shared/rpc'
+
+const client = useTodoClient()
 
 const props = defineProps<{
   todo: Todo
@@ -16,14 +15,12 @@ const completed = ref(props.todo.completed)
 
 const updateTodo = useEffectMutation(
   ["todos"],
-  (input: { id: string; completed: boolean }) =>
-    Effect.flatMap(RpcClient.make(TodoRpc), (client) => client.updateTodo(input)),
+  (input: { id: string; completed: boolean }) => client.updateTodo(input),
 )
 
 const deleteTodo = useEffectMutation(
   ["todos"],
-  (id: string) =>
-    Effect.flatMap(RpcClient.make(TodoRpc), (client) => client.deleteTodo({ id })),
+  (id: string) => client.deleteTodo({ id }),
 )
 
 const handleUpdateTodo = () => {

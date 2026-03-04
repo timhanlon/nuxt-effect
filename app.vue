@@ -1,19 +1,14 @@
 <script setup lang="ts">
-import { Effect } from 'effect'
-import { RpcClient } from 'effect/unstable/rpc'
 import { AsyncResult } from 'effect/unstable/reactivity'
-import { TodoRpc } from '@/shared/rpc'
 
+const client = useTodoClient()
 const addTodoInput = ref('')
 
-const todos = useEffectQuery(
-  ["todos"],
-  Effect.flatMap(RpcClient.make(TodoRpc), (client) => client.listTodos()),
-)
+const todos = useEffectQuery(["todos"], client.listTodos())
 
 const createTodo = useEffectMutation(
   ["todos"],
-  (text: string) => Effect.flatMap(RpcClient.make(TodoRpc), (client) => client.createTodo({ text })),
+  (text: string) => client.createTodo({ text }),
   {
     onMutate: (text: string) => {
       const previous = todos.value
