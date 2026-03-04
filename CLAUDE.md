@@ -1,0 +1,4 @@
+- Use idiomatic Effect 4 patterns
+- The Effect 4 repo (https://github.com/Effect-TS/effect-smol) should be cloned into .tmp/effect-smol, use it as a reference for Effect 4 patterns instead of web searches
+  - If it is not already there, ask the user for permission to do clone it
+- Avoid type casting and the any type at all costs
