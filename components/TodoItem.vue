@@ -2,11 +2,14 @@
 import type { Todo } from '@/shared/schemas'
 import { Effect } from 'effect'
 import { RpcClient } from 'effect/unstable/rpc'
-import { AsyncResult } from 'effect/unstable/reactivity'
 import { TodoRpc } from '@/shared/rpc'
 
 const props = defineProps<{
   todo: Todo
+}>()
+
+const emit = defineEmits<{
+  delete: [id: string]
 }>()
 
 const completed = ref(props.todo.completed)
@@ -28,6 +31,7 @@ const handleUpdateTodo = () => {
 }
 
 const handleDeleteTodo = () => {
+  emit('delete', props.todo.id)
   deleteTodo.execute(props.todo.id)
 }
 </script>
@@ -46,7 +50,6 @@ const handleDeleteTodo = () => {
       variant="ghost"
       color="neutral"
       size="xs"
-      :loading="AsyncResult.isWaiting(deleteTodo.result.value)"
       @click="handleDeleteTodo"
     />
   </div>

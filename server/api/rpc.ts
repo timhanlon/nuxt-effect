@@ -7,6 +7,8 @@ import { TodoService } from "@/server/services/todo"
 
 import * as migration001 from "@/server/migrations/001_create_todos"
 
+const delay = Effect.sleep("500 millis")
+
 // RPC handlers — yield* TodoService directly, no lazy singleton needed
 const TodoRpcLayer = TodoRpc.toLayer({
   test: () => Effect.gen(function* () {
@@ -16,24 +18,28 @@ const TodoRpcLayer = TodoRpc.toLayer({
 
   listTodos: () =>
     Effect.gen(function* () {
+      yield* delay
       const svc = yield* TodoService
       return yield* svc.list
     }),
 
   createTodo: (input) =>
     Effect.gen(function* () {
+      yield* delay
       const svc = yield* TodoService
       return yield* svc.create(input)
     }),
 
   updateTodo: (input) =>
     Effect.gen(function* () {
+      yield* delay
       const svc = yield* TodoService
       return yield* svc.update(input)
     }),
 
   deleteTodo: (input) =>
     Effect.gen(function* () {
+      yield* delay
       const svc = yield* TodoService
       return yield* svc.delete(input.id)
     }),

@@ -14,7 +14,28 @@ const todos = useEffectQuery(
 const createTodo = useEffectMutation(
   ["todos"],
   (text: string) => Effect.flatMap(RpcClient.make(TodoRpc), (client) => client.createTodo({ text })),
+  {
+    onMutate: (text: string) => {
+      const previous = todos.value
+      if (AsyncResult.isSuccess(todos.value)) {
+        todos.value = AsyncResult.success([
+          ...todos.value.value,
+          { id: crypto.randomUUID(), text, completed: false, createdAt: new Date().toISOString() },
+        ])
+      }
+      return previous
+    },
+    onError: (previous) => { todos.value = previous },
+  },
 )
+
+const handleDeleteTodo = (id: string) => {
+  if (AsyncResult.isSuccess(todos.value)) {
+    todos.value = AsyncResult.success(
+      todos.value.value.filter((t) => t.id !== id),
+    )
+  }
+}
 
 const handleAddTodo = () => {
   createTodo.execute(addTodoInput.value)
@@ -30,7 +51,7 @@ const handleAddTodo = () => {
           Loading...
         </div>
         <template v-else-if="AsyncResult.isSuccess(todos)">
-          <TodoItem v-for="todo in todos.value" :key="todo.id" :todo="todo" />
+          <TodoItem v-for="todo in todos.value" :key="todo.id" :todo="todo" @delete="handleDeleteTodo" />
         </template>
         <div v-else-if="AsyncResult.isFailure(todos)" class="text-red-500 p-4">
           Failed to load todos
